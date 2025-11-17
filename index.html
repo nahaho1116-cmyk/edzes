@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>10 perces otthoni edzés - single file</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#06b6d4;--muted:#94a3b8;}
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,'Helvetica Neue',Arial;background:linear-gradient(180deg,#071025 0%, #071a2b 100%);color:#e6eef6}
+    .wrap{max-width:920px;margin:28px auto;padding:18px}
+    header{display:flex;gap:12px;align-items:center}
+    h1{margin:0;font-size:20px}
+    p.lead{margin:6px 0 18px;color:var(--muted)}
+    .card{background:rgba(255,255,255,0.03);border-radius:12px;padding:16px;margin-bottom:14px;box-shadow:0 6px 18px rgba(2,6,23,0.6)}
+    .controls{display:flex;gap:8px;flex-wrap:wrap}
+    select,input[type=range]{padding:8px;border-radius:8px;border:none;background:rgba(255,255,255,0.02);color:inherit}
+    button{background:var(--accent);border:none;padding:10px 12px;border-radius:8px;color:#022;cursor:pointer}
+    button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted)}
+    ul.exlist{list-style:none;padding:0;margin:8px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
+    li.ex{background:rgba(0,0,0,0.15);padding:10px;border-radius:8px}
+    .meta{font-size:13px;color:var(--muted)}
+    .workout{display:flex;gap:12px;align-items:center;justify-content:space-between}
+    .timer{font-size:28px;font-weight:700}
+    .big{font-size:36px}
+    .progress{height:8px;background:rgba(255,255,255,0.06);border-radius:999px;overflow:hidden}
+    .progress > i{display:block;height:100%;background:linear-gradient(90deg, #06b6d4,#60a5fa);width:0%}
+    footer{font-size:12px;color:var(--muted);text-align:center;margin-top:8px}
+    @media (max-width:480px){.wrap{padding:12px}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>10 perces otthoni edzés generátor</h1>
+        <p class="lead">Válassz izomcsoportot, majd generálj ~10 perces edzést idő- vagy ismétlésszámokkal. Egy fájl — nyisd meg böngészőben, működik offline.</p>
+      </div>
+    </header>
+
+    <section class="card">
+      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+        <label>Izomcsoport:
+          <select id="target">
+            <option value="full">Teljes test</option>
+            <option value="legs">Láb/Alsótest</option>
+            <option value="upper">Felsőtest</option>
+            <option value="core">Hasi/törzs</option>
+          </select>
+        </label>
+
+        <label>Intenzitás:
+          <select id="intensity">
+            <option value="low">Könnyű</option>
+            <option value="med" selected>Közepes</option>
+            <option value="high">Nehéz</option>
+          </select>
+        </label>
+
+        <label>Időtartam (perc):
+          <select id="minutes">
+            <option value="8">8</option>
+            <option value="10" selected>10</option>
+            <option value="12">12</option>
+          </select>
+        </label>
+
+        <button id="generate">Generálás</button>
+        <button id="randomize" class="ghost">Másik</button>
+      </div>
+
+      <div id="planArea" style="margin-top:12px;display:none">
+        <div class="workout">
+          <div>
+            <div class="meta">Edzés:</div>
+            <h2 id="planTitle">—</h2>
+            <div class="meta" id="planSummary">—</div>
+          </div>
+          <div style="text-align:right">
+            <div class="meta">Teljes idő</div>
+            <div class="timer big" id="totalTime">0:00</div>
+            <div style="margin-top:8px"><button id="startBtn">Start</button> <button id="previewBtn" class="ghost">Előnézet</button></div>
+          </div>
+        </div>
+
+        <ul class="exlist" id="exerciseList"></ul>
+      </div>
+    </section>
+
+    <section id="player" class="card" style="display:none">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+        <div>
+          <div class="meta">Aktuális</div>
+          <div id="currentName" style="font-size:20px;font-weight:700">—</div>
+          <div class="meta" id="currentDetail">—</div>
+        </div>
+        <div style="text-align:center">
+          <div class="meta">Hátralévő idő</div>
+          <div class="timer" id="countdown">0:00</div>
+          <div style="margin-top:8px"><button id="pauseBtn" class="ghost">Szünet</button> <button id="nextBtn" class="ghost">Következő</button></div>
+        </div>
+      </div>
+      <div style="margin-top:12px">
+        <div class="progress"><i id="progressBar"></i></div>
+      </div>
+    </section>
+
+    <footer class="card">Tippek: Melegíts be 2-3 percet (helyben séta, kar- és csípőkörzés). Az ismétléseknél tarts jó törzstartást. Szükség szerint állítsd az intenzitást.</footer>
+  </div>
+
+  <script>
+    // Gyakorlat adatbázis
+    const EXERCISES = [
+      {id:'plank',name:'Plank',tags:['core'],mode:'time',base:40,desc:'Tartás alkaron vagy kéztámaszban'},
+      {id:'pushup',name:'Fekvőtámasz',tags:['upper'],mode:'reps',base:12,desc:'Klasszikus fekvőtámasz, törzs egyenes'},
+      {id:'squat',name:'Guggolás',tags:['legs'],mode:'reps',base:20,desc:'Testsúlyos guggolás, mélyen de kontrolláltan'},
+      {id:'situp',name:'Felülés',tags:['core'],mode:'reps',base:18,desc:'Klasszikus hasizomerősítés'},
+      {id:'jumpingjack',name:'Jumping Jack',tags:['full'],mode:'time',base:30,desc:'Kardiovaszkuláris, helyben ugrálás'},
+      {id:'lunge',name:'Kitörés',tags:['legs'],mode:'reps',base:16,desc:'Váltott lábas kitörések'},
+      {id:'mountain',name:'Mountain Climbers',tags:['core','upper'],mode:'time',base:30,desc:'Dinamikus törzserősítő gyakorlat'},
+      {id:'superman',name:'Superman',tags:['core','back'],mode:'time',base:30,desc:'Tartás hanyatt a hát felemelése'},
+      {id:'dips',name:'Tricepsz tolás (szék)',tags:['upper'],mode:'reps',base:12,desc:'Széken végzett tricepsz'},
+      {id:'calf',name:'Vádli emelés',tags:['legs'],mode:'reps',base:24,desc:'Álló vádli emelés egy lábbal/szóval'},
+      {id:'glute_bridge',name:'Farizom emelés',tags:['legs','core'],mode:'reps',base:18,desc:'Hátadon fekve emeld a csípőt'},
+      {id:'plank_side',name:'Oldalsó plank',tags:['core'],mode:'time',base:30,desc:'Oldalsó tartás, mindkét oldal'}
+    ];
+
+    // segédfüggvények
+    const el = id=>document.getElementById(id);
+    const secsToStr = s=>{ const m=Math.floor(s/60), sec=s%60; return m+':'+String(sec).padStart(2,'0') }
+
+    // generálás algoritmus — egyszerű becslés: ismétlés ~ 3 sec/rep (átlag), time mode használja a base értéket
+    function estimateSeconds(item,intensity){
+      const intensityFactor = {low:0.8,med:1,high:1.2}[intensity]||1;
+      if(item.mode==='time') return Math.round(item.base * intensityFactor);
+      // reps -> átlagosan 3 sec/rep de intensity befolyásolja rep számot
+      return Math.round(item.base * intensityFactor * 3);
+    }
+
+    function pickExercises(target,intensity,minutes){
+      const pool = EXERCISES.filter(e=> target==='full' || e.tags.includes(target) || (target==='full'));
+      // ensure variety: prefer exercises that include the tag or are neutral
+      const chosen = [];
+      // aim for 4-6 gyakorlat
+      const count = Math.max(3, Math.min(6, Math.round(minutes/2))); // simple heuristic
+      // shuffle
+      const shuffled = pool.sort(()=>Math.random()-0.5);
+      for(let i=0;i<shuffled.length && chosen.length<count;i++){
+        chosen.push(Object.assign({},shuffled[i]));
+      }
+      // if not enough in pool, fill from full list
+      if(chosen.length<count){
+        const fill = EXERCISES.filter(e=>!chosen.find(c=>c.id===e.id)).sort(()=>Math.random()-0.5);
+        while(chosen.length<count && fill.length) chosen.push(Object.assign({},fill.shift()));
+      }
+
+      // compute estimated seconds and then scale durations to fit total length
+      const targetSeconds = minutes*60;
+      let estimates = chosen.map(c=> ({...c, est: estimateSeconds(c,intensity)}));
+      const totalEst = estimates.reduce((s,i)=>s+i.est,0) || 1;
+      // scaling factor
+      const scale = targetSeconds / totalEst;
+      // apply scaling — for time-mode scale seconds, for reps adjust reps proportionally
+      estimates = estimates.map(it=>{
+        if(it.mode==='time'){
+          it.sec = Math.max(15, Math.round(it.est * scale));
+          it.display = it.sec + ' mp';
+        } else {
+          // base reps scaled
+          const newReps = Math.max(6, Math.round(it.base * (scale/3) * ( {low:0.9,med:1,high:1.15}[intensity]||1 ) ));
+          it.reps = newReps;
+          it.display = it.reps + ' ismétlés';
+        }
+        return it;
+      });
+
+      return estimates;
+    }
+
+    // UI binding
+    el('generate').addEventListener('click', ()=>{
+      const target = el('target').value;
+      const intensity = el('intensity').value;
+      const minutes = Number(el('minutes').value);
+      const plan = pickExercises(target,intensity,minutes);
+      showPlan(plan,target,minutes);
+    });
+    el('randomize').addEventListener('click', ()=> el('generate').click());
+
+    function showPlan(plan,target,minutes){
+      el('planArea').style.display='block';
+      el('planTitle').textContent = {legs:'Láb erősítő',upper:'Felsőtest',core:'Hasi/Törzs',full:'Teljes test'}[target] + ' • ~'+minutes+' perc';
+      const totalSeconds = plan.reduce((s,i)=> s + (i.mode==='time'?i.sec: Math.round(i.reps*3)),0);
+      el('totalTime').textContent = secsToStr(totalSeconds);
+      el('planSummary').textContent = plan.map(p=> p.name + ' ('+p.display+')').join(' · ');
+
+      const list = el('exerciseList'); list.innerHTML='';
+      plan.forEach((p,idx)=>{
+        const li = document.createElement('li'); li.className='ex';
+        li.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><strong>${idx+1}. ${p.name}</strong><div class="meta">${p.display}</div></div><div class="meta">${p.desc||''}</div>`;
+        list.appendChild(li);
+      });
+      // attach start handler
+      el('startBtn').onclick = ()=> startSession(plan);
+      el('previewBtn').onclick = ()=> previewSession(plan);
+    }
+
+    // Player logic
+    let session = null;
+    function startSession(plan){
+      // build sequence with durations
+      const seq = plan.map(p=>({id:p.id,name:p.name,desc:p.desc,sec: p.mode==='time'?p.sec: Math.round(p.reps*3),display:p.display}));
+      session = {seq, index:0, remaining: seq.length?seq[0].sec:0, total: seq.reduce((s,x)=>s+x.sec,0), elapsed:0, running:false};
+      el('player').style.display='block';
+      updatePlayerUI();
+      runTimer(true);
+    }
+    function previewSession(plan){
+      alert('Előnézet:\n' + plan.map((p,i)=> (i+1)+'. '+p.name+' — '+p.display).join('\n'));
+    }
+
+    function updatePlayerUI(){
+      if(!session) return;
+      const cur = session.seq[session.index];
+      el('currentName').textContent = cur?cur.name:'Kész';
+      el('currentDetail').textContent = cur?cur.display:'\u00A0';
+      el('countdown').textContent = secsToStr(session.remaining);
+      const perc = Math.round((session.elapsed / Math.max(1,session.total))*100);
+      el('progressBar').style.width = perc + '%';
+      el('pauseBtn').textContent = session.running? 'Szünet' : 'Folytatás';
+    }
+
+    let timerInterval = null;
+    function runTimer(start){
+      if(!session) return;
+      if(start){ session.running=true; }
+      if(session.running && !timerInterval){
+        timerInterval = setInterval(()=>{
+          if(!session.running) return;
+          session.remaining--; session.elapsed++;
+          if(session.remaining<=0){
+            // next
+            session.index++;
+            if(session.index >= session.seq.length){
+              clearInterval(timerInterval); timerInterval=null; session.running=false; alert('Edzés kész — szuper!'); return;
+            }
+            session.remaining = session.seq[session.index].sec;
+          }
+          updatePlayerUI();
+        },1000);
+      }
+    }
+
+    el('pauseBtn').addEventListener('click', ()=>{
+      if(!session) return;
+      session.running = !session.running;
+      if(session.running) runTimer(true);
+      updatePlayerUI();
+    });
+    el('nextBtn').addEventListener('click', ()=>{
+      if(!session) return;
+      session.index++; if(session.index>=session.seq.length){ alert('Vége a sorozatnak'); return; }
+      session.remaining = session.seq[session.index].sec;
+      updatePlayerUI();
+    });
+
+    // small helper: generate default plan on load
+    document.addEventListener('DOMContentLoaded', ()=> el('generate').click());
+  </script>
+</body>
+</html>
